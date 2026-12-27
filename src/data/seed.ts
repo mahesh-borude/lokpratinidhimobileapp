@@ -50,7 +50,7 @@ export const SEED_CITIZENS: Citizen[] = [
     email: 'sneha.k@example.com',
     dob: '2010-04-09',
     docType: 'aadhaar',
-    docNumber: '523456789012',
+    docNumber: '523456789015', // passes the Verhoeff check; masked to XXXXXXXX9015 when saved
     guardianName: 'अनिल कुलकर्णी',
     area: 'murum',
     village: 'मुरुम',

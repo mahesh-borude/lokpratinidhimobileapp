@@ -20,7 +20,9 @@ import {
   isValidAadhaar,
   isValidEmail,
   isValidVoterId,
+  MASKED_AADHAAR,
   maskDobInput,
+  maskDoc,
   parseDob,
 } from '@/lib/citizen';
 import { useAppStore, useCitizen } from '@/store/useAppStore';
@@ -53,7 +55,9 @@ export default function OnboardingScreen() {
   const [area, setArea] = useState<AreaId>(existing?.area ?? 'omerga');
   const [village, setVillage] = useState(existing?.village ?? '');
   const [address, setAddress] = useState(existing?.address ?? '');
-  const [docNumber, setDocNumber] = useState(existing?.docNumber ?? '');
+  // The server keeps only the last 4 Aadhaar digits; on edit an empty field means "keep it".
+  const keptAadhaar = existing?.docType === 'aadhaar' && MASKED_AADHAAR.test(existing.docNumber) ? existing.docNumber : undefined;
+  const [docNumber, setDocNumber] = useState(keptAadhaar ? '' : (existing?.docNumber ?? ''));
   const [guardianName, setGuardianName] = useState(existing?.guardianName ?? '');
   const [docPhoto, setDocPhoto] = useState<string | undefined>(existing?.docPhoto);
   const [error, setError] = useState<Record<string, string>>({});
@@ -116,8 +120,9 @@ export default function OnboardingScreen() {
 
   const finish = () => {
     const e: Record<string, string> = {};
+    const keepAadhaar = docType === 'aadhaar' && !docNumber && !!keptAadhaar;
     if (docType === 'voter' && !isValidVoterId(docNumber)) e.doc = t('invalidVoterId');
-    if (docType === 'aadhaar' && !isValidAadhaar(docNumber)) e.doc = t('invalidAadhaar');
+    if (docType === 'aadhaar' && !keepAadhaar && !isValidAadhaar(docNumber)) e.doc = t('invalidAadhaar');
     if (docType === 'aadhaar' && !guardianName.trim()) e.guardian = t('requiredField');
     setError(e);
     if (Object.keys(e).length || !dob) return;
@@ -127,7 +132,7 @@ export default function OnboardingScreen() {
           name: name.trim(),
           email: email.trim().toLowerCase(),
           dob,
-          docNumber,
+          docNumber: keepAadhaar ? keptAadhaar! : docNumber,
           docPhoto,
           guardianName: docType === 'aadhaar' ? guardianName.trim() : undefined,
           area,
@@ -331,11 +336,16 @@ export default function OnboardingScreen() {
                     icon="card-outline"
                     value={formatAadhaarInput(docNumber)}
                     onChangeText={(v) => setDocNumber(v.replace(/\D/g, '').slice(0, 12))}
-                    placeholder={t('aadhaarPh')}
+                    placeholder={keptAadhaar ? maskDoc('aadhaar', keptAadhaar) : t('aadhaarPh')}
                     keyboardType="number-pad"
                     maxLength={14}
                     error={error.doc}
                   />
+                  {keptAadhaar ? (
+                    <AppText size={12} color={Colors.textMuted} style={{ marginTop: -Spacing.sm }}>
+                      {t('aadhaarKeepHint')}
+                    </AppText>
+                  ) : null}
                   <Field
                     label={t('guardianName')}
                     icon="people-outline"

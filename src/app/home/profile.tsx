@@ -102,7 +102,8 @@ export default function ProfileScreen() {
                 icon={citizen.docType === 'voter' ? 'finger-print-outline' : 'card-outline'}
                 label={citizen.docType === 'voter' ? t('voterIdShort') : t('aadhaarShort')}
                 value={maskDoc(citizen.docType, citizen.docNumber)}
-                verified
+                status={citizen.verified ? t('idVerified') : t('idNotVerified')}
+                verified={!!citizen.verified}
               />
               {citizen.guardianName ? <Detail icon="people-outline" label={t('guardianName')} value={citizen.guardianName} /> : null}
               {citizen.address ? <Detail icon="home-outline" label={t('address')} value={citizen.address} /> : null}
@@ -166,7 +167,20 @@ export default function ProfileScreen() {
   );
 }
 
-function Detail({ icon, label, value, verified }: { icon: IconName; label: string; value: string; verified?: boolean }) {
+function Detail({
+  icon,
+  label,
+  value,
+  verified,
+  status,
+}: {
+  icon: IconName;
+  label: string;
+  value: string;
+  verified?: boolean;
+  /** Text for the verification pill; omit for plain rows. */
+  status?: string;
+}) {
   return (
     <View style={styles.detail}>
       <Ionicons name={icon} size={18} color={Colors.navy} />
@@ -176,7 +190,14 @@ function Detail({ icon, label, value, verified }: { icon: IconName; label: strin
         </AppText>
         <AppText weight="medium">{value}</AppText>
       </View>
-      {verified && <Ionicons name="checkmark-circle" size={20} color={Colors.green} />}
+      {status ? (
+        <View style={[styles.idPill, { backgroundColor: verified ? Colors.greenSoft : Colors.graySoft }]}>
+          <Ionicons name={verified ? 'checkmark-circle' : 'time-outline'} size={14} color={verified ? Colors.green : Colors.textMuted} />
+          <AppText size={11} weight="semibold" color={verified ? Colors.green : Colors.textMuted}>
+            {status}
+          </AppText>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -249,6 +270,7 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: Spacing.lg, marginTop: -36 },
   stats: { flexDirection: 'row', alignItems: 'center', ...Shadow.raised },
   detail: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  idPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: Radius.pill },
   divider: { width: 1, height: 36, backgroundColor: Colors.border },
   groupTitle: { marginTop: Spacing.xl, marginBottom: Spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: Spacing.lg, paddingVertical: 14 },

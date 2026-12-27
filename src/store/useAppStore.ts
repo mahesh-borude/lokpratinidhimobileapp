@@ -22,7 +22,7 @@ import type {
  */
 
 export type OtpKind = 'citizen' | 'staff';
-export type CitizenInput = Omit<Citizen, 'phone' | 'createdAt' | 'docType'>;
+export type CitizenInput = Omit<Citizen, 'phone' | 'createdAt' | 'docType' | 'verified'>;
 type NewRequest = Pick<ServiceRequest, 'title' | 'description' | 'service' | 'subType' | 'area' | 'village' | 'attachments'>;
 type NewEmergency = Pick<EmergencyRequest, 'type' | 'patientName' | 'phone' | 'location' | 'details'>;
 type VerifyResult = { status: 'loggedIn' } | { status: 'register'; registrationToken: string };
@@ -133,12 +133,19 @@ export const useAppStore = create<AppState>()(
           const session = get().session;
           if (!session) return;
           const canSeeEmergencies = session.role === 'citizen' || session.role === 'admin';
-          const [r, e, dir] = await Promise.all([
+          const [r, e, dir, me] = await Promise.all([
             authed<{ requests: ServiceRequest[] }>('/requests'),
             canSeeEmergencies ? authed<{ emergencies: EmergencyRequest[] }>('/emergencies') : null,
             api<{ staff: Staff[] }>('/staff'),
+            // Citizen profile too, so a staff "ID verified" mark shows up without logging in again.
+            session.role === 'citizen' ? authed<{ citizen: Citizen }>('/me') : null,
           ]);
-          set({ requests: r.requests, staff: dir.staff, ...(e ? { emergencies: e.emergencies } : null) });
+          set({
+            requests: r.requests,
+            staff: dir.staff,
+            ...(e ? { emergencies: e.emergencies } : null),
+            ...(me ? { citizen: me.citizen } : null),
+          });
         },
 
         addRequest: async (r) => {

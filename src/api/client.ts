@@ -93,6 +93,9 @@ export function errorKey(e: unknown): StringKey {
     forbidden: 'notYourQueue',
     validation: 'errValidation',
     phone_taken: 'errPhoneTaken',
+    doc_taken: 'errDocTaken',
+    invalid_aadhaar: 'invalidAadhaar',
+    open_request_exists: 'openRequestNote',
   };
   return map[code] ?? 'errGeneric';
 }

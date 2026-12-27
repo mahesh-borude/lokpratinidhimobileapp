@@ -12,6 +12,7 @@ import { Colors, glow, Gradients, Radius, Spacing } from '@/constants/theme';
 import { AREAS, getService, isUrgentService, SERVICES } from '@/data/services';
 import { useT } from '@/i18n';
 import { errorKey } from '@/api/client';
+import { openRequestFor } from '@/lib/requests';
 import { useAppStore, useCitizen, useStaffMember } from '@/store/useAppStore';
 import type { AreaId, ServiceId, ServiceRequest } from '@/types';
 
@@ -23,8 +24,11 @@ export default function RaiseScreen() {
   const params = useLocalSearchParams<{ service?: string }>();
   const citizen = useCitizen();
   const addRequest = useAppStore((s) => s.addRequest);
+  const myRequests = useAppStore((s) => s.requests);
 
-  const initialService = getService(params.service)?.id;
+  // A service with an open request can't be picked again until that request is closed.
+  const paramService = getService(params.service)?.id;
+  const initialService = paramService && !openRequestFor(myRequests, paramService) ? paramService : undefined;
   const [step, setStep] = useState(initialService ? 1 : 0);
   const [service, setService] = useState<ServiceId | undefined>(initialService);
   const [subType, setSubType] = useState<string | undefined>();
@@ -131,32 +135,45 @@ export default function RaiseScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {step === 0 && (
           <View style={{ gap: Spacing.sm }}>
+            {paramService && !initialService && (
+              <AppText size={12} color={Colors.primaryDark} style={styles.openNote}>
+                {t('openRequestNote')}
+              </AppText>
+            )}
             {SERVICES.map((s) => {
               const selected = s.id === service;
+              const open = openRequestFor(myRequests, s.id);
               return (
                 <Card
                   key={s.id}
                   onPress={() => {
+                    if (open) return router.push(`/request/${open.id}`);
                     setService(s.id);
                     setSubType(undefined);
                   }}
-                  style={[styles.serviceOption, selected && { borderColor: s.color, backgroundColor: s.soft }]}>
-                  <IconBubble name={s.icon} color={s.color} bg={selected ? '#fff' : s.soft} />
+                  style={[styles.serviceOption, selected && { borderColor: s.color, backgroundColor: s.soft }, open && { opacity: 0.75 }]}>
+                  <IconBubble name={s.icon} color={open ? Colors.textMuted : s.color} bg={selected ? '#fff' : open ? Colors.graySoft : s.soft} />
                   <View style={{ flex: 1 }}>
                     <AppText weight="semibold">{tl(s.title)}</AppText>
                     <AppText size={12} color={Colors.textMuted} numberOfLines={1}>
                       {tl(s.description)}
                     </AppText>
-                    {isUrgentService(s.id) && (
-                      <AppText size={11} weight="semibold" color={Colors.red}>
-                        ⚡ {t('urgentToAdmin')}
+                    {open ? (
+                      <AppText size={11} weight="semibold" color={Colors.primaryDark}>
+                        ⏳ {t('openRequestShort')} · {open.id} · {t('viewOpenRequest')} →
                       </AppText>
+                    ) : (
+                      isUrgentService(s.id) && (
+                        <AppText size={11} weight="semibold" color={Colors.red}>
+                          ⚡ {t('urgentToAdmin')}
+                        </AppText>
+                      )
                     )}
                   </View>
                   <Ionicons
-                    name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+                    name={open ? 'lock-closed-outline' : selected ? 'checkmark-circle' : 'ellipse-outline'}
                     size={22}
-                    color={selected ? s.color : Colors.border}
+                    color={open ? Colors.textMuted : selected ? s.color : Colors.border}
                   />
                 </Card>
               );
@@ -421,6 +438,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  openNote: { backgroundColor: Colors.primarySoft, padding: Spacing.sm, borderRadius: Radius.sm },
   urgentNote: {
     flexDirection: 'row',
     gap: 6,

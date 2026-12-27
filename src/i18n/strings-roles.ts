@@ -131,6 +131,21 @@ export const mrRoles = {
   required: 'आवश्यक',
   optional: 'ऐच्छिक',
   officerNotFound: 'अधिकारी सापडले नाहीत',
+
+  // ID verification
+  errDocTaken: 'हे ओळखपत्र आधीच दुसऱ्या मोबाईल क्रमांकावर नोंदवलेले आहे',
+  aadhaarKeepHint: 'सध्याचा आधार कायम ठेवण्यासाठी रिकामे सोडा, किंवा नवीन क्रमांक टाका.',
+  idVerified: 'पडताळणी झाली',
+  idNotVerified: 'पडताळणी बाकी',
+  markVerified: 'ओळख पडताळली',
+  unmarkVerified: 'पडताळणी रद्द करा',
+  checkOnEci: 'निवडणूक आयोगाच्या साइटवर तपासा',
+  verifyHint: 'मतदार यादीत नाव, वय व EPIC क्रमांक जुळत असल्यास "ओळख पडताळली" दाबा.',
+
+  // one open request per service
+  openRequestNote: 'या सेवेसाठी तुमची एक विनंती अजून सुरू आहे. तिचा निकाल लागल्यावर नवीन विनंती करता येईल.',
+  openRequestShort: 'विनंती सुरू आहे',
+  viewOpenRequest: 'विनंती पहा',
 };
 
 export type RolesKey = keyof typeof mrRoles;
@@ -258,6 +273,21 @@ export const hiRoles: Record<RolesKey, string> = {
   required: 'आवश्यक',
   optional: 'वैकल्पिक',
   officerNotFound: 'अधिकारी नहीं मिले',
+
+  // ID verification
+  errDocTaken: 'यह पहचान पत्र पहले से किसी दूसरे मोबाइल नंबर पर पंजीकृत है',
+  aadhaarKeepHint: 'मौजूदा आधार रखने के लिए खाली छोड़ें, या नया नंबर डालें।',
+  idVerified: 'सत्यापित',
+  idNotVerified: 'सत्यापन बाकी',
+  markVerified: 'पहचान सत्यापित',
+  unmarkVerified: 'सत्यापन रद्द करें',
+  checkOnEci: 'चुनाव आयोग की साइट पर जाँचें',
+  verifyHint: 'मतदाता सूची में नाम, उम्र और EPIC नंबर मेल खाएँ तो "पहचान सत्यापित" दबाएँ।',
+
+  // one open request per service
+  openRequestNote: 'इस सेवा के लिए आपका एक अनुरोध अभी चल रहा है। उसका निपटारा होने के बाद नया अनुरोध कर सकेंगे।',
+  openRequestShort: 'अनुरोध चल रहा है',
+  viewOpenRequest: 'अनुरोध देखें',
 };
 
 export const enRoles: Record<RolesKey, string> = {
@@ -383,4 +413,19 @@ export const enRoles: Record<RolesKey, string> = {
   required: 'Required',
   optional: 'optional',
   officerNotFound: 'Officer not found',
+
+  // ID verification
+  errDocTaken: 'This ID is already registered with another mobile number',
+  aadhaarKeepHint: 'Leave empty to keep your current Aadhaar, or type a new number.',
+  idVerified: 'Verified',
+  idNotVerified: 'Not verified yet',
+  markVerified: 'Mark ID verified',
+  unmarkVerified: 'Remove verification',
+  checkOnEci: 'Check on ECI website',
+  verifyHint: 'If the name, age and EPIC number match the voter list, tap "Mark ID verified".',
+
+  // one open request per service
+  openRequestNote: 'You already have an open request for this service. You can raise a new one after it is resolved.',
+  openRequestShort: 'Request open',
+  viewOpenRequest: 'View request',
 };

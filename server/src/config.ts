@@ -9,6 +9,12 @@ if (isProd && !process.env.JWT_SECRET) {
 export const config = {
   port: Number(process.env.PORT ?? 4000),
   jwtSecret: process.env.JWT_SECRET ?? 'dev-only-secret-change-me',
+  /**
+   * Key for the one-way fingerprint of Aadhaar numbers (used only to block duplicate sign-ups;
+   * the number itself is never stored). Changing it later breaks duplicate detection for
+   * existing citizens, so set it once and keep it.
+   */
+  docHashSecret: process.env.DOC_HASH_SECRET ?? process.env.JWT_SECRET ?? 'dev-only-secret-change-me',
   dataDir: process.env.DATA_DIR ?? path.resolve(import.meta.dirname, '../data'),
   /**
    * Until an SMS provider is connected, OTPs are printed to the server console and returned

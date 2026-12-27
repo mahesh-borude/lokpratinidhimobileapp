@@ -66,6 +66,7 @@ export interface Citizen {
   email: string;
   dob: string; // YYYY-MM-DD
   docType: DocType;
+  /** Voter ID in full; Aadhaar masked to the last 4 digits ("XXXXXXXX9012"), never stored in full. */
   docNumber: string;
   docPhoto?: string;
   guardianName?: string;
@@ -73,6 +74,8 @@ export interface Citizen {
   village: string;
   address: string;
   createdAt: string;
+  /** Set when a staff member has checked the ID (e.g. voter ID on the ECI electoral search). */
+  verified?: { by: string; at: string };
 }
 
 export type StaffRole = 'admin' | 'operator';

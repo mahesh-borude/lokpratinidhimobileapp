@@ -18,7 +18,9 @@ import {
   isValidAadhaar,
   isValidEmail,
   isValidVoterId,
+  MASKED_AADHAAR,
 } from '@/lib/citizen';
+import { openRequestFor } from '@/lib/requests';
 import type { AreaId, Citizen, EmergencyRequest, RequestStatus, ServiceId, ServiceRequest, Staff } from '@/types';
 
 import {
@@ -36,7 +38,7 @@ import {
   type Env,
 } from './auth.ts';
 import { config } from './config.ts';
-import { Citizens, Emergencies, initData, Requests, resetDemo, StaffDir, UPLOAD_DIR } from './db.ts';
+import { Citizens, docKeyFor, Emergencies, initData, Requests, resetDemo, StaffDir, UPLOAD_DIR } from './db.ts';
 
 initData();
 
@@ -79,7 +81,9 @@ const CitizenInput = z
     // Age decides the ID: 18+ → voter ID (EPIC), under 18 → Aadhaar + guardian.
     const docType = docTypeForAge(age);
     if (docType === 'voter' && !isValidVoterId(v.docNumber)) ctx.addIssue({ code: 'custom', path: ['docNumber'], message: 'invalid_voter_id' });
-    if (docType === 'aadhaar' && !isValidAadhaar(v.docNumber)) ctx.addIssue({ code: 'custom', path: ['docNumber'], message: 'invalid_aadhaar' });
+    // A masked Aadhaar ("XXXXXXXX9012") means "keep the one on file"; the route checks it matches.
+    if (docType === 'aadhaar' && !isValidAadhaar(v.docNumber) && !MASKED_AADHAAR.test(v.docNumber))
+      ctx.addIssue({ code: 'custom', path: ['docNumber'], message: 'invalid_aadhaar' });
     if (docType === 'aadhaar' && !v.guardianName) ctx.addIssue({ code: 'custom', path: ['guardianName'], message: 'required' });
     return { ...v, docType, guardianName: docType === 'aadhaar' ? v.guardianName : undefined };
   });
@@ -140,10 +144,18 @@ app.post('/auth/register', async (c) => {
   if (!verified) fail(401, 'unauthorized');
   if (Citizens.get(verified!)) fail(409, 'already_registered');
   const input = CitizenInput.parse(await c.req.json());
-  const citizen: Citizen = { ...input, phone: verified!, createdAt: new Date().toISOString() };
-  Citizens.save(citizen);
+  if (MASKED_AADHAAR.test(input.docNumber)) fail(400, 'invalid_aadhaar');
+  checkDocFree(input.docType, input.docNumber, verified!);
+  const citizen = Citizens.save({ ...input, phone: verified!, createdAt: new Date().toISOString() });
   return c.json({ token: await sessionToken('citizen', citizen.phone), citizen });
 });
+
+/** One ID document = one account. Blocks a voter ID / Aadhaar already used by another phone. */
+function checkDocFree(docType: Citizen['docType'], docNumber: string, phone: string) {
+  const key = docKeyFor(docType, docNumber);
+  const owner = key ? Citizens.phoneForDoc(key) : undefined;
+  if (owner && owner !== phone) fail(409, 'doc_taken');
+}
 
 app.get('/me', (c) => {
   const user = requireUser(c);
@@ -155,9 +167,41 @@ app.put('/me', async (c) => {
   const phoneNo = requireCitizen(c);
   const existing = Citizens.get(phoneNo) ?? fail(404, 'not_found');
   const input = CitizenInput.parse(await c.req.json());
-  const citizen: Citizen = { ...input, phone: existing.phone, createdAt: existing.createdAt };
-  Citizens.save(citizen);
+  // A masked Aadhaar is only accepted as "unchanged": it must be the one already on file.
+  if (MASKED_AADHAAR.test(input.docNumber) && (existing.docType !== 'aadhaar' || input.docNumber !== existing.docNumber))
+    fail(400, 'invalid_aadhaar');
+  checkDocFree(input.docType, input.docNumber, existing.phone);
+  // Staff verification stays only while the checked details (name, DOB, ID) are unchanged.
+  const newKey = docKeyFor(input.docType, input.docNumber);
+  const sameId =
+    input.name === existing.name &&
+    input.dob === existing.dob &&
+    input.docType === existing.docType &&
+    (input.docNumber === existing.docNumber || (!!newKey && Citizens.phoneForDoc(newKey) === existing.phone));
+  const citizen = Citizens.save({
+    ...input,
+    phone: existing.phone,
+    createdAt: existing.createdAt,
+    verified: sameId ? existing.verified : undefined,
+  });
   if (citizen.name !== existing.name) Requests.renameCitizen(citizen.phone, citizen.name);
+  return c.json({ citizen });
+});
+
+/**
+ * Staff: mark a citizen's ID as checked (or undo it). Admin for anyone; an officer only for
+ * citizens who have a request in their queue.
+ */
+app.put('/citizens/:phone/verified', async (c) => {
+  const staff = requireStaff(c);
+  const { verified } = z.object({ verified: z.boolean() }).parse(await c.req.json());
+  const existing = Citizens.get(c.req.param('phone')) ?? fail(404, 'not_found');
+  if (staff.role !== 'admin' && !Requests.list({ assignedTo: staff.id }).some((r) => r.citizenPhone === existing.phone))
+    fail(403, 'forbidden');
+  const citizen = Citizens.save({
+    ...existing,
+    verified: verified ? { by: staff.id, at: new Date().toISOString() } : undefined,
+  });
   return c.json({ citizen });
 });
 
@@ -210,6 +254,8 @@ app.get('/requests/:id', (c) => {
 app.post('/requests', async (c) => {
   const citizen = Citizens.get(requireCitizen(c)) ?? fail(401, 'unauthorized');
   const input = NewRequest.parse(await c.req.json());
+  // One open request per service: wait until the previous one is resolved / rejected.
+  if (openRequestFor(Requests.list({ citizenPhone: citizen.phone }), input.service)) fail(409, 'open_request_exists');
   const now = new Date().toISOString();
   const req: ServiceRequest = {
     ...input,

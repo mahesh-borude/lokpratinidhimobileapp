@@ -1,9 +1,11 @@
+import { createHmac } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import { SEED_CITIZENS, SEED_EMERGENCIES, SEED_REQUESTS } from '@/data/seed';
 import { STAFF } from '@/data/staff';
+import { MASKED_AADHAAR, maskAadhaar } from '@/lib/citizen';
 import type { Citizen, EmergencyRequest, ServiceRequest, Staff } from '@/types';
 
 import { config } from './config.ts';
@@ -63,18 +65,49 @@ const nextNumber = (ids: string[], base: number) =>
 
 /* ---------- Citizens ---------- */
 
+/**
+ * doc_key identifies the ID document so one voter ID / Aadhaar can't register two accounts.
+ *   voter   → "voter:ABC1234567"
+ *   aadhaar → "aadhaar:<HMAC of the number>": a one-way fingerprint, the number itself is not kept.
+ */
+const hasDocKey = (db.prepare('PRAGMA table_info(citizens)').all() as { name: string }[]).some((col) => col.name === 'doc_key');
+if (!hasDocKey) db.exec('ALTER TABLE citizens ADD COLUMN doc_key TEXT');
+db.exec('CREATE INDEX IF NOT EXISTS citizens_doc_key ON citizens(doc_key)');
+
+/** The doc key for a full ID number (null for an already-masked Aadhaar, whose key is kept as stored). */
+export function docKeyFor(docType: Citizen['docType'], docNumber: string): string | null {
+  if (docType === 'voter') return `voter:${docNumber}`;
+  if (MASKED_AADHAAR.test(docNumber)) return null;
+  return `aadhaar:${createHmac('sha256', config.docHashSecret).update(docNumber).digest('hex')}`;
+}
+
 export const Citizens = {
   get(phone: string): Citizen | undefined {
     const row = db.prepare('SELECT data FROM citizens WHERE phone = ?').get(phone);
     return row ? parse<Citizen>(row) : undefined;
   },
-  save(c: Citizen) {
-    db.prepare('INSERT INTO citizens (phone, data) VALUES (?, ?) ON CONFLICT(phone) DO UPDATE SET data = excluded.data').run(
-      c.phone,
-      JSON.stringify(c),
-    );
+  /** Phone of the citizen registered with this ID document, if any. */
+  phoneForDoc(docKey: string): string | undefined {
+    const row = db.prepare('SELECT phone FROM citizens WHERE doc_key = ?').get(docKey) as { phone: string } | undefined;
+    return row?.phone;
+  },
+  /** Saves the citizen; a full Aadhaar number is fingerprinted, then masked before it is written. */
+  save(c: Citizen): Citizen {
+    const docKey = docKeyFor(c.docType, c.docNumber);
+    const stored: Citizen = c.docType === 'aadhaar' ? { ...c, docNumber: maskAadhaar(c.docNumber) } : c;
+    db.prepare(
+      `INSERT INTO citizens (phone, data, doc_key) VALUES (?, ?, ?)
+       ON CONFLICT(phone) DO UPDATE SET data = excluded.data, doc_key = COALESCE(excluded.doc_key, citizens.doc_key)`,
+    ).run(stored.phone, JSON.stringify(stored), docKey);
+    return stored;
   },
 };
+
+/** One-time upgrade of older rows: fill in doc_key and mask any Aadhaar stored in full. */
+for (const row of db.prepare('SELECT data FROM citizens WHERE doc_key IS NULL').all()) {
+  const c = parse<Citizen>(row);
+  if (c.docType === 'voter' || !MASKED_AADHAAR.test(c.docNumber)) Citizens.save(c);
+}
 
 /* ---------- Staff (admin + area officers) ---------- */
 

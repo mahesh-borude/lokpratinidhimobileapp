@@ -17,6 +17,9 @@ import type { Citizen, RequestStatus, ServiceRequest } from '@/types';
 
 type IconName = Parameters<typeof IconBubble>[0]['name'];
 
+/** Election Commission voter search, where staff look up an EPIC number by hand. */
+const ECI_SEARCH_URL = 'https://electoralsearch.eci.gov.in/';
+
 /** Staff view of a request: citizen details, history, and approve / reject / progress actions. */
 export default function ManageRequestScreen() {
   const insets = useSafeAreaInsets();
@@ -32,6 +35,27 @@ export default function ManageRequestScreen() {
   const [error, setError] = useState('');
   const [flash, setFlash] = useState('');
   const [busy, setBusy] = useState(false);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyError, setVerifyError] = useState('');
+  const verifier = useStaffMember(citizen?.verified?.by);
+
+  const setVerified = async (verified: boolean) => {
+    if (!citizen) return;
+    setVerifyError('');
+    setVerifyBusy(true);
+    try {
+      const res = await api<{ citizen: Citizen }>(`/citizens/${citizen.phone}/verified`, {
+        method: 'PUT',
+        body: { verified },
+        token,
+      });
+      setCitizen(res.citizen);
+    } catch (e) {
+      setVerifyError(t(errorKey(e)));
+    } finally {
+      setVerifyBusy(false);
+    }
+  };
 
   // The citizen's profile (ID, email…) is only sent to staff, per request.
   useEffect(() => {
@@ -134,9 +158,57 @@ export default function ManageRequestScreen() {
               <Meta
                 icon={citizen.docType === 'voter' ? 'finger-print-outline' : 'card-outline'}
                 label={citizen.docType === 'voter' ? t('voterIdShort') : t('aadhaarShort')}
-                value={maskDoc(citizen.docType, citizen.docNumber)}
+                // Staff see the full voter ID to look it up on the ECI site; Aadhaar is only ever masked.
+                value={citizen.docType === 'voter' ? citizen.docNumber : maskDoc(citizen.docType, citizen.docNumber)}
               />
               {citizen.guardianName ? <Meta icon="people-outline" label={t('guardianName')} value={citizen.guardianName} /> : null}
+              <View style={[styles.idStatus, { backgroundColor: citizen.verified ? Colors.greenSoft : Colors.graySoft }]}>
+                <Ionicons
+                  name={citizen.verified ? 'shield-checkmark' : 'time-outline'}
+                  size={16}
+                  color={citizen.verified ? Colors.green : Colors.textMuted}
+                />
+                <AppText size={12} weight="semibold" color={citizen.verified ? Colors.green : Colors.textMuted} style={{ flex: 1 }}>
+                  {citizen.verified
+                    ? `${t('idVerified')} · ${verifier ? tl(verifier.name) : ''} · ${formatDate(citizen.verified.at, lang)}`
+                    : t('idNotVerified')}
+                </AppText>
+              </View>
+              {allowed && (
+                <>
+                  {!citizen.verified && citizen.docType === 'voter' && (
+                    <AppText size={12} color={Colors.textMuted}>
+                      {t('verifyHint')}
+                    </AppText>
+                  )}
+                  <View style={styles.actions}>
+                    {citizen.docType === 'voter' && (
+                      <Button
+                        small
+                        variant="outline"
+                        icon="open-outline"
+                        title={t('checkOnEci')}
+                        onPress={() => Linking.openURL(ECI_SEARCH_URL)}
+                        style={{ flex: 1 }}
+                      />
+                    )}
+                    <Button
+                      small
+                      variant={citizen.verified ? 'ghost' : 'success'}
+                      icon={citizen.verified ? 'close-circle-outline' : 'shield-checkmark-outline'}
+                      title={citizen.verified ? t('unmarkVerified') : t('markVerified')}
+                      onPress={() => setVerified(!citizen.verified)}
+                      loading={verifyBusy}
+                      style={{ flex: 1 }}
+                    />
+                  </View>
+                  {verifyError ? (
+                    <AppText size={12} color={Colors.red}>
+                      {verifyError}
+                    </AppText>
+                  ) : null}
+                </>
+              )}
             </View>
           )}
         </Card>
@@ -232,6 +304,7 @@ const styles = StyleSheet.create({
   photo: { width: 88, height: 88, borderRadius: Radius.md },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.navySoft, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff', ...glow(Colors.navy), shadowOpacity: 0.2 },
   actions: { flexDirection: 'row', gap: Spacing.sm },
+  idStatus: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: Spacing.sm, borderRadius: Radius.sm },
   notice: {
     flexDirection: 'row',
     alignItems: 'center',
