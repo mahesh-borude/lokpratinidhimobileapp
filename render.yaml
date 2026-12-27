@@ -1,0 +1,21 @@
+# Render Blueprint: Dashboard → New → Blueprint → pick this repo.
+# Free plan: no persistent disk, so registrations / photos reset whenever the service
+# restarts, redeploys or sleeps (after 15 min idle). Demo mode reloads the sample data
+# on every start. For real use, switch to a paid plan and add a disk mounted at /data.
+services:
+  - type: web
+    name: lokpratinidhi-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "4000"
+      - key: DEMO_MODE
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DOC_HASH_SECRET
+        generateValue: true
